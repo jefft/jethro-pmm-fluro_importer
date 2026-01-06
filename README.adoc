@@ -1,0 +1,299 @@
+= Fluro to Jethro Importer
+
+A data migration tool that imports church data from https://app.fluro.io[Fluro] into https://github.com/tbar0970/jethro-pmm[Jethro].
+
+== Overview
+
+Fluro is a well-regarded church management system, originally developed in Australia. In 2021 it was acquired by an American company, https://www.subsplash.com/[Subsplash], who ceased development in favour of their Subsplash One platform.
+
+Jethro is an open source web application similar in goals to Fluro, but simpler and with less functionality. It can be self-hosted by churches, or hosted by https://www.easyjethro.com.au/[Easy Jethro], who developed this importer for internal use.
+
+This importer transfers your Fluro data into Jethro, preserving relationships, history, and custom fields. It's designed to handle a complete organizational data migration while maintaining data integrity and historical records.
+
+== What Gets Imported
+
+=== People &amp; Families
+
+*Fluro Contacts → Jethro Persons*
+
+- First name, last name, gender
+- Date of birth (preserved in custom field)
+- Age bracket (calculated from DOB or age field)
+- Email addresses (primary email)
+- Phone numbers (mobile and work)
+- Address information
+- Status: Active contacts become "Contact" or "Core" (if in a congregation), Archived contacts remain archived
+- Custom field values from all contact detail sheets (Safe Ministry, Medical Information, etc.)
+
+*Fluro Families → Jethro Families*
+
+- Family name and address
+- Family status (active → current, archived → archived)
+- Family relationships are preserved
+- Contacts without families get individual stub families created automatically
+
+=== Groups &amp; Teams
+
+*Fluro Teams → Jethro Groups*
+
+- Group name (with optional custom name translations)
+- Group category (created from Fluro team definitions like "Congregation Group", "Kids Groups", "Serving Team", "Mailing List")
+- Archived/active status
+- *All group memberships are preserved*, including:
+ - Regular members (from provisionalMembers)
+ - Members with special roles (from assignments like "Leader", "Coordinator", etc.)
+ - Historical members who attended events but are no longer active (added with "Archived" membership status)
+
+=== Congregations
+
+*Fluro Event Tracks → Jethro Congregations*
+
+Event tracks that represent regular congregation services are converted to Jethro congregations:
+
+- Event track title becomes congregation name (with " Service" suffix stripped)
+- Meeting time is inferred from the title (e.g., "ASH 10am Service" → 10:00am Sunday service)
+- The event track's `defaultExpectTeams` becomes the congregation's attendance group
+- Attendance recording is enabled for Sundays
+
+
+=== Custom Fields
+
+*Fluro Contact Detail Definitions → Jethro Custom Fields*
+
+All custom field definitions from Fluro contact detail sheets are imported:
+
+- Field names and types (string → text, boolean → select, date → date, reference → text)
+- Field groupings (with headings)
+- Boolean field options ("Yes"/"No")
+- All custom field values for each person
+
+Common examples:
+
+- Safe Ministry (WWCC details, verification dates, etc.)
+- Medical Information
+- Emergency contacts (stored as references to other people)
+- Any other custom contact detail sheets you've created
+
+=== Attendance Records
+
+*Fluro Event Attendance → Jethro Attendance Records*
+
+All historical attendance is preserved:
+
+- Individual event attendance (who attended which event on which date)
+- Event headcounts (if recorded in Fluro)
+- Attendance for both repeating events (event tracks) and one-off events
+
+*How it works:*
+
+- Repeating events (with event tracks): Attendance is recorded against the track's associated group(s)
+- One-off events (no track): A dedicated group is automatically created to hold attendees
+- People who attended events but aren't current group members are added with "Archived" membership status to maintain accurate historical statistics
+- Attendance recording days are set automatically based on when events actually occurred
+
+=== Songs &amp; Service Components
+
+*Fluro Songs → Jethro Service Components*
+
+- Song title
+- CCLI number (from song data or SongSelect integration)
+- Writers (personnel field)
+- Artist (credits field)
+- Key, BPM, and themes (in comments)
+- Full lyrics (formatted as HTML)
+- Available to all congregations
+
+=== Group Categories
+
+*Fluro Team Definitions → Jethro Group Categories*
+
+Each Fluro team type (definition) becomes a group category:
+
+- "Group / Team" (base definition)
+- "Congregation Group"
+- "Kids Groups"
+- "Serving Team"
+- "Mailing List"
+- Any other custom team definitions you've created
+
+=== Group Membership Statuses
+
+*Fluro Team Assignments → Jethro Group Membership Statuses*
+
+All unique assignment titles from Fluro teams become membership status options:
+
+- "Leader"
+- "Coordinator"
+- "Member"
+- "Archived" (created automatically for historical members)
+- Any other custom assignment titles
+
+== What Doesn't Get Imported
+
+The following Fluro data is *not* imported:
+
+- Rosters and roster assignments
+- Interactions (notes, communications, etc.)
+- Events as calendar items (only attendance is preserved)
+- Form submissions
+- Mailing list subscriptions (though mailing list teams are imported as groups)
+- Custom fields not attached to contacts
+- Files and attachments
+- Financial/payment data
+- Workflows and automations
+
+== Data Mapping Details
+
+=== Person Status Assignment
+
+People are assigned statuses based on their relationship to congregations:
+
+1. *Core* (or configured status): Active people who are members of a congregation attendance group
+2. *Contact*: Active people not in any congregation group
+3. *Archived*: People marked as archived in Fluro
+
+
+
+=== Phone Number Handling
+
+Fluro allows multiple phone numbers per person; Jethro has mobile and work phone fields:
+
+- Phone numbers are validated against Jethro's mobile and work formats
+- Australian international format (614…) is automatically converted to local format (04…)
+- First valid mobile number is assigned to mobile_tel
+- First valid work number is assigned to work_tel
+- Invalid phone numbers are logged but don't stop the import
+
+=== Address State Cleanup
+
+State names are normalized to Australian standard abbreviations: "New South Wales", "Sydney" → "NSW", "Victoria" → "VIC", "Queensland" → "QLD", etc. More translations can be added to the importer code as needed.
+
+
+=== Age Brackets
+
+Age is calculated from date of birth (or the age field if DOB is missing) and mapped to Jethro's age brackets:
+
+- 0 years → Baby
+- 1 year → Toddler
+- 2 years → Preschool
+- 3-4 years → Infants school
+- 5-12 years → Primary school
+- 13-17 years → High school
+- 18+ years → Adult
+
+=== Meeting Time Inference
+
+Congregation meeting times are extracted from event track titles using pattern matching. Special cases can be added to the `inferMeetingTime()` function.
+
+=== Name Translations
+
+You can customize how Fluro names are translated to Jethro:
+
+- Team names → Group names (via `translateFluroTeamNameToJethroGroupName()`)
+- Event track titles → Congregation names (via `translateFluroTrackNameToJethroCongregationName()`)
+
+
+== Data Preparation
+
+You will first need to download Fluro content into the `flurodata/` directory, using the provided scripts.
+
+
+=== 1. Raw Data (`flurodata/raw/`)
+
+Contains JSON fetched directly from the Fluro API without filtering.
+
+*To fetch raw data:*
+
+1. Install `redo` and `jq`
+2. Set up authentication token in `flurodata/raw/token`
+3. Run `redo` to fetch all data from Fluro
+
+See `flurodata/raw/README` for detailed instructions.
+
+=== 2. Importable Data (`flurodata/importable/`)
+
+Contains the filtered subset of raw data that will actually be imported.
+
+*To customize what gets imported:*
+
+1. Edit filtering rules in `*.json.do` files and `*.jq` files
+2. Run `redo` to regenerate importable data
+
+*Key filters:*
+
+- *Realm filtering*: Include/exclude specific Fluro realms
+ - Edit `content/default.json.do` for general content (contacts, families, teams)
+ - Edit `content/event.json.do` and `content/eventtrack.json.do` for events
+- *Congregation filtering*: Control which event tracks become congregations
+ - Edit `eventtrack-congregations.json.jq`
+
+See `flurodata/importable/README` for detailed instructions.
+
+== Running the Import
+
+Once your importable data is prepared:
+
+[source,bash]
+----
+php fluroimporter.php
+----
+
+The importer will:
+
+1. Process data in dependency order (families before people, groups before memberships, etc.)
+2. Display progress messages
+3. Skip records that already exist (safe to re-run)
+4. Exit with an error message if something fails
+
+=== Configuration
+
+Edit constants at the top of `fluroimporter.php`:
+
+- `JETHRO_HOSTNAME`: Your Jethro hostname
+- `IMPORTED_PERSONS_CREATORID`: User ID to assign as creator (default: 1)
+- `IMPORTED_PERSONS_STATUS`: Status ID for congregation members (default: 1 = Core)
+- Custom name translation functions for your specific naming conventions
+
+== Data Integrity
+
+=== External Reference Tracking
+
+The importer creates an `extref` table that maintains bidirectional mapping between Fluro and Jethro records:
+
+----
+Fluro _id ←→ Jethro table + id
+----
+
+This allows:
+
+- *Re-running safely*: Already-imported records are detected and skipped
+- *Traceability*: You can always find which Fluro record created which Jethro record
+- *Updates*: Future updates could use this mapping to sync changes
+
+The `extref` table tracks mappings for:
+
+- Families
+- Persons
+- Groups
+- Group categories
+- Congregations
+- Custom fields
+- Service components
+- Group membership statuses
+
+=== Re-running the Import
+
+The import can be safely re-run:
+- Existing records (tracked via `extref`) are skipped
+- New records are added
+- Some data (like attendance) is cleared and re-imported fresh
+
+To start completely fresh, drop the `extref` table before re-running.
+
+== Requirements
+
+* PHP 8.0+ with MySQL extension
+* Jethro installation
+* `jq` command-line JSON processor
+* `redo` build tool (for data preparation)
+* Sufficient disk space for Fluro JSON exports

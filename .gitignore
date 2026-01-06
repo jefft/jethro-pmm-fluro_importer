@@ -1,0 +1,5 @@
+flurodata/*/*.json
+flurodata/*/*/*.json
+flurodata/.redo
+flurodata/raw
+flurodata/.*.swp

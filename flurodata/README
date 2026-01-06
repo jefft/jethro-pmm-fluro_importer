@@ -1,0 +1,2 @@
+raw/ contains JSON fetched straight from api.fluro.com, without any filtering.
+importable/ contains the subset of raw/ data that we want to import.

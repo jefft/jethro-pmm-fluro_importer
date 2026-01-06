@@ -1,0 +1,21 @@
+This directory contains Fluro JSON we actually want to import into Jethro. It assumes you have all Fluro JSON fetched
+into ../raw/ (see ../raw/README).
+
+As before, you will need:
+
+ - redo (https://redo.readthedocs.io/en/latest/)
+ - jq (https://jqlang.org/)
+
+
+By default, all Fluro data is imported into Jethro. The only realistic restriction is that Fluro 'realms' can be
+excluded or included. It's not possible to (say) only import contacts for a particular congregation, unless that
+congregation has a dedicated realm.
+
+To limit by realm, edit these files:
+
+content/eventtrack.json.do:
+content/default.json.do:
+content/event.json.do:				# Edit these to include/exclude content generally e.g. from a realm
+eventtrack-congregations.json.jq	# Limit which Fluro event tracks are imported as congregations
+
+Then run 'redo'.
